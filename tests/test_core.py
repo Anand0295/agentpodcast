@@ -479,6 +479,27 @@ def test_no_quota_hint_when_target_is_reached():
     assert core.quota_hint(selected, show, skips) == ""
 
 
+def test_interrupted_to_wav_does_not_leave_partial_target(tmp_path, monkeypatch):
+    import audio
+
+    source = tmp_path / "line.mp3"
+    target = tmp_path / "line.wav"
+    source.write_bytes(b"mp3")
+
+    monkeypatch.setattr(audio, "require", lambda name: name)
+
+    def interrupted_run(cmd):
+        Path(cmd[-1]).write_bytes(b"partial")
+        raise audio.AudioError("ffmpeg interrupted")
+
+    monkeypatch.setattr(audio, "run", interrupted_run)
+    with pytest.raises(audio.AudioError):
+        audio.to_wav(source, target)
+
+    assert not target.exists()
+    assert not list(tmp_path.glob(".*.tmp.wav"))
+
+
 def test_selection_respects_family_limit():
     show = make_show(
         edition={"target_stories": 3, "max_per_source": 3},
